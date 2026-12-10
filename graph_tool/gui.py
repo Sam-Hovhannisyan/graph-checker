@@ -38,6 +38,18 @@ def button(parent, label, action, primary=False):
     return widget
 
 
+def highlight_on_hover(listbox):
+    def follow(event):
+        index = listbox.nearest(event.y)
+        bounds = listbox.bbox(index)
+        if bounds and bounds[1] <= event.y < bounds[1] + bounds[3]:
+            listbox.selection_clear(0, "end")
+            listbox.selection_set(index)
+            listbox.activate(index)
+    listbox.configure(selectforeground="white", highlightthickness=0)
+    listbox.bind("<Motion>", follow)
+
+
 class GraphWindow:
     def __init__(self, root):
         self.root = root
@@ -71,6 +83,7 @@ class GraphWindow:
         self.languages.bind("<ButtonRelease-1>", self.choose_language)
         self.languages.bind("<Return>", self.choose_language)
         self.languages.bind("<space>", self.choose_language)
+        highlight_on_hover(self.languages)
         toolbar = tk.Frame(root, bg="#edf2ef", padx=16, pady=10)
         toolbar.pack(fill="x")
         self.open_button = button(toolbar, "", self.choose_file, True)
@@ -85,6 +98,7 @@ class GraphWindow:
         self.examples.bind("<ButtonRelease-1>", self.choose_example)
         self.examples.bind("<Return>", self.choose_example)
         self.examples.bind("<space>", self.choose_example)
+        highlight_on_hover(self.examples)
         root.bind("<ButtonPress-1>", self.dismiss_examples, add="+")
         self.save_button = button(toolbar, "", self.save_report)
         self.save_button.pack(side="right", padx=4, anchor="n")

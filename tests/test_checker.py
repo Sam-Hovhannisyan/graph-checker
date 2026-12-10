@@ -1,11 +1,13 @@
 import itertools
 import json
+import string
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 
+from graph_tool import i18n
 from graph_tool.core import analyze_details
 from graph_tool.report import inspect_details, inspect_text
 
@@ -106,3 +108,37 @@ class GraphTests(unittest.TestCase):
                     self.assertIn('Կապակցված բաղադրիչներ', run.stdout)
                     if path.stem in {'pentagon', 'triangle-and-isolate'}:
                         self.assertIn('Կենտ ցիկլ', run.stdout)
+
+
+class TranslationTests(unittest.TestCase):
+    def tearDown(self):
+        i18n.set_language(i18n.DEFAULT)
+
+    def test_catalogs_have_identical_keys_and_placeholders(self):
+        reference = i18n.MESSAGES[i18n.DEFAULT]
+        for code, catalog in i18n.MESSAGES.items():
+            with self.subTest(language=code):
+                self.assertEqual(set(catalog), set(reference))
+                for key, text in catalog.items():
+                    names = {n for _, n, _, _ in string.Formatter().parse(text) if n}
+                    expected = {n for _, n, _, _ in string.Formatter().parse(reference[key]) if n}
+                    self.assertEqual(names, expected, key)
+
+    def test_error_is_translated_when_displayed(self):
+        with self.assertRaises(ValueError) as caught:
+            inspect_text('[]')
+        texts = set()
+        for code in i18n.LANGUAGES:
+            i18n.set_language(code)
+            texts.add(str(caught.exception))
+        self.assertEqual(len(texts), 3)
+
+    def test_cli_language_option(self):
+        path = ROOT / 'examples' / 'pentagon.json'
+        expected = {'hy': 'Կենտ ցիկլ', 'ru': 'Нечётный цикл', 'en': 'Odd cycle'}
+        for code, phrase in expected.items():
+            with self.subTest(language=code):
+                run = subprocess.run([sys.executable, '-B', str(ROOT / 'graph_check.py'), '--lang', code, str(path)],
+                                     capture_output=True, text=True, encoding='utf-8')
+                self.assertEqual(run.returncode, 0)
+                self.assertIn(phrase, run.stdout)

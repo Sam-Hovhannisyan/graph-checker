@@ -5,6 +5,8 @@ from collections import deque
 from dataclasses import dataclass
 from typing import Optional, Tuple
 
+from .i18n import LocalizedError
+
 
 def valid_vertex(value):
     # JSON-ի true և false արժեքները Python-ում նաև int են համարվում։
@@ -15,35 +17,35 @@ def unique_fields(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise ValueError(f"JSON-ի կրկնվող դաշտ՝ {key!r}։")
+            raise LocalizedError("err_duplicate_key", field=repr(key))
         result[key] = value
     return result
 
 
 def validate_graph(data):
     if not isinstance(data, dict) or set(data) != {"vertices", "edges"}:
-        raise ValueError("Սպասվում է JSON օբյեկտ՝ vertices և edges դաշտերով։")
+        raise LocalizedError("err_object")
     if not isinstance(data["vertices"], list) or not isinstance(data["edges"], list):
-        raise ValueError("vertices և edges դաշտերը պետք է ցուցակներ լինեն։")
+        raise LocalizedError("err_lists")
 
     neighbors = {}
     for index, vertex in enumerate(data["vertices"], start=1):
         if not valid_vertex(vertex):
-            raise ValueError(f"Գագաթ {index}․ նշեք ամբողջ թիվ կամ ոչ դատարկ անուն։")
+            raise LocalizedError("err_vertex", index=index)
         if vertex in neighbors:
-            raise ValueError(f"Գագաթ {index}․ այդ գագաթն արդեն նշված է։")
+            raise LocalizedError("err_vertex_duplicate", index=index)
         neighbors[vertex] = set()
 
     for index, edge in enumerate(data["edges"], start=1):
         if not isinstance(edge, list) or len(edge) != 2:
-            raise ValueError(f"Կող {index}․ սպասվում է երկու գագաթից կազմված զույգ։")
+            raise LocalizedError("err_edge_pair", index=index)
         if any(not valid_vertex(v) or v not in neighbors for v in edge):
-            raise ValueError(f"Կող {index}․ երկու ծայրերն էլ պետք է նշված լինեն vertices ցուցակում։")
+            raise LocalizedError("err_edge_unknown", index=index)
         left, right = edge
         if left == right:
-            raise ValueError(f"Կող {index}․ պարզ գրաֆում օղակ չի թույլատրվում։")
+            raise LocalizedError("err_edge_loop", index=index)
         if right in neighbors[left]:
-            raise ValueError(f"Կող {index}․ այդ չկողմնորոշված կողն արդեն նշված է։")
+            raise LocalizedError("err_edge_duplicate", index=index)
         neighbors[left].add(right)
         neighbors[right].add(left)
     return neighbors

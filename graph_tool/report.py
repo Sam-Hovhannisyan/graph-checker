@@ -3,19 +3,20 @@
 import json
 
 from .core import analyze_details, parse_graph_text, read_graph
+from .i18n import LocalizedError, t
 
 
 def inspect_details(path):
     try:
         graph = read_graph(path)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Անվավեր JSON՝ տող {exc.lineno}, սյուն {exc.colno}։") from exc
+        raise LocalizedError("err_json", line=exc.lineno, column=exc.colno) from exc
     except UnicodeDecodeError as exc:
-        raise ValueError("Ֆայլի կոդավորումը պետք է լինի UTF-8։") from exc
+        raise LocalizedError("err_encoding") from exc
     except OSError as exc:
-        raise ValueError(f"Չհաջողվեց կարդալ ֆայլը՝ {exc}։") from exc
+        raise LocalizedError("err_read", detail=str(exc)) from exc
     except RecursionError as exc:
-        raise ValueError("JSON տվյալները չափազանց խորը ներդրված են։") from exc
+        raise LocalizedError("err_depth") from exc
     return graph, analyze_details(graph)
 
 
@@ -23,9 +24,9 @@ def inspect_text(text):
     try:
         graph = parse_graph_text(text)
     except json.JSONDecodeError as exc:
-        raise ValueError(f"Անվավեր JSON՝ տող {exc.lineno}, սյուն {exc.colno}։") from exc
+        raise LocalizedError("err_json", line=exc.lineno, column=exc.colno) from exc
     except RecursionError as exc:
-        raise ValueError("JSON տվյալները չափազանց խորը ներդրված են։") from exc
+        raise LocalizedError("err_depth") from exc
     return graph, analyze_details(graph)
 
 
@@ -36,8 +37,8 @@ def inspect_file(path):
 
 def format_report(tree, sides):
     lines = [
-        "Գրաֆը ծառ է։" if tree else "Գրաֆը ծառ չէ։",
-        "Գրաֆը երկկողմանի է։" if sides is not None else "Գրաֆը երկկողմանի չէ։",
+        t("is_tree" if tree else "not_tree"),
+        t("is_bipartite" if sides is not None else "not_bipartite"),
     ]
     if sides is not None:
         for name, side in zip(("A", "B"), sides):
@@ -49,15 +50,15 @@ def format_report(tree, sides):
 
 def describe(result):
     lines = [format_report(result.tree, result.sides),
-             f"Գագաթներ՝ {result.vertices} · Կողեր՝ {result.edges} · Կապակցված բաղադրիչներ՝ {result.components}"]
+             t("counts", vertices=result.vertices, edges=result.edges, components=result.components)]
     if result.vertices == 0:
-        lines.append("Դատարկ գրաֆը ծառ չէ։")
+        lines.append(t("empty_not_tree"))
     elif result.components > 1:
-        lines.append("Ծառը պետք է լինի կապակցված։ Այս գրաֆը կապակցված չէ։")
+        lines.append(t("disconnected"))
     elif not result.tree:
-        lines.append("Կապակցված գրաֆը ցիկլ է պարունակում։")
+        lines.append(t("has_cycle"))
     if result.odd_cycle:
         labels = (json.dumps(v, ensure_ascii=False) for v in result.odd_cycle)
         route = " → ".join(labels).encode("utf-8", "backslashreplace").decode("utf-8")
-        lines.append(f"Կենտ ցիկլ ({len(result.odd_cycle) - 1} կող)՝ {route}")
+        lines.append(t("odd_cycle", length=len(result.odd_cycle) - 1, route=route))
     return "\n".join(lines)

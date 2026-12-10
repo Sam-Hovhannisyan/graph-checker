@@ -4,6 +4,7 @@ import json
 import math
 from pathlib import Path
 
+from .i18n import t
 from .report import describe
 
 TEAL = "#12685e"
@@ -45,19 +46,19 @@ def evidence_legend(result):
     if not result.vertices or result.vertices > LIMIT:
         return ""
     if result.odd_cycle:
-        return "Կարմիր կողեր՝ կենտ ցիկլ"
-    return "Կանաչ՝ A կողմ   ·   Շագանակագույն՝ B կողմ"
+        return t("legend_odd")
+    return t("legend_sides")
 
 
 def diagram_note(graph):
-    return "Դատարկ գրաֆ" if not graph else f"Գծապատկերը հասանելի է մինչև {LIMIT} գագաթի համար։"
+    return t("diagram_empty") if not graph else t("diagram_limit", limit=LIMIT)
 
 
 def printable_report(filename, graph, result):
     nodes, edges = diagram(graph, result, 520, 360)
     drawing = []
     if nodes:
-        drawing.append('<svg viewBox="0 0 520 360" role="img" aria-label="Գրաֆի գծապատկեր">')
+        drawing.append('<svg viewBox="0 0 520 360" role="img" aria-label="' + html.escape(t("diagram_label")) + '">')
         for left, right, marked in edges:
             x, y = nodes[left][:2]
             u, v = nodes[right][:2]
@@ -69,9 +70,9 @@ def printable_report(filename, graph, result):
     else:
         drawing.append('<p>' + diagram_note(graph) + '</p>')
     return f"""<!doctype html>
-<html lang="hy"><meta charset="utf-8"><title>Գրաֆի վերլուծություն</title>
+<html lang="{t("html_lang")}"><meta charset="utf-8"><title>{html.escape(t("app_title"))}</title>
 <style>body{{max-width:52rem;margin:2rem auto;padding:1rem;font:16px/1.6 sans-serif;color:#203846}}
 h1{{border-bottom:3px solid #12685e}}svg{{width:100%;max-height:23rem}}pre{{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}}
 @media print{{body{{margin:0}}svg{{break-inside:avoid}}}}</style>
-<h1>Գրաֆի վերլուծություն</h1><p>{html.escape(Path(filename).name)}</p>
+<h1>{html.escape(t("app_title"))}</h1><p>{html.escape(Path(filename).name)}</p>
 {''.join(drawing)}<pre>{html.escape(describe(result))}</pre></html>"""

@@ -1,4 +1,4 @@
-"""Armenian desktop interface for graph analysis and live demonstrations."""
+"""Desktop interface for graph analysis and live demonstrations."""
 
 import sys
 import tkinter as tk
@@ -7,32 +7,22 @@ from tkinter import filedialog, font as tkfont, messagebox, ttk
 from tkinter.scrolledtext import ScrolledText
 
 from .core import analyze_details
+from . import i18n
+from .i18n import t
 from .presentation import AMBER, LIMIT, RED, TEAL, diagram, display_label, diagram_note, evidence_legend, printable_report
 from .report import describe, inspect_details, inspect_text
 
 BASE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[1]))
 NEW_JSON = '{\n  "vertices": [],\n  "edges": []\n}\n'
 DEMOS = {
-    "Ճյուղավորվող ծառ": "examples/branching-tree.json",
-    "Զույգ ցիկլ": "example.json",
-    "Կենտ ցիկլ": "examples/pentagon.json",
-    "Եռանկյուն և մեկուսացված գագաթ": "examples/triangle-and-isolate.json",
-    "Անտառ": "examples/forest.json",
-    "Դատարկ գրաֆ": "examples/empty.json",
-    "Անվավեր կող": "examples/invalid/loop.json",
+    "demo_tree": "examples/branching-tree.json",
+    "demo_even": "example.json",
+    "demo_odd": "examples/pentagon.json",
+    "demo_triangle": "examples/triangle-and-isolate.json",
+    "demo_forest": "examples/forest.json",
+    "demo_empty": "examples/empty.json",
+    "demo_invalid": "examples/invalid/loop.json",
 }
-METHOD = """Լայնությամբ շրջանցում (BFS)
-
-Յուրաքանչյուր չայցելված գագաթից սկսվում է նոր բաղադրիչի շրջանցումը։ Հերթից վերցված գագաթի չայցելված հարևանները ստանում են հակառակ գույնը։
-
-Երկկողմանիություն
-Եթե յուրաքանչյուր կող կապում է տարբեր գույների գագաթներ, գույները տալիս են A և B կողմերը։ Նույն գույնի հարևանների դեպքում նրանցից մինչև ընդհանուր նախնին տանող ուղիները և նրանց միացնող կողը կազմում են կենտ ցիկլ։
-
-Ծառայնություն
-Ոչ դատարկ պարզ չկողմնորոշված գրաֆը ծառ է, եթե այն կապակցված է և |E| = |V| − 1։
-
-Բարդություն
-Հարևանության ցուցակներով շրջանցման ժամանակը O(|V| + |E|) է։"""
 
 
 def button(parent, label, action, primary=False):
@@ -51,36 +41,40 @@ class GraphWindow:
         self.json_path = None
         self.saved_json = NEW_JSON
         self.tested_json = None
-        root.title("Գրաֆի վերլուծություն")
+        self.demo_key = None
+        self.report_error = None
+        self.report_mode = "welcome"
+        self.legend_kind = "none"
         root.geometry("1040x680")
         root.minsize(760, 500)
         root.configure(bg="#edf2ef")
         header = tk.Frame(root, bg="#193a39", padx=20, pady=12)
         header.pack(fill="x")
-        tk.Label(header, text="Գրաֆի վերլուծություն", bg="#193a39", fg="white",
-                 font=("TkDefaultFont", 20, "bold")).pack(side="left")
-        self.full_button = button(header, "Լիաէկրան · F11", self.toggle_fullscreen)
+        self.title_label = tk.Label(header, bg="#193a39", fg="white", font=("TkDefaultFont", 20, "bold"))
+        self.title_label.pack(side="left")
+        self.full_button = button(header, "", self.toggle_fullscreen)
         self.full_button.pack(side="right")
+        self.language_box = ttk.Combobox(header, state="readonly", width=10,
+                                         values=list(i18n.LANGUAGES.values()))
+        self.language_box.current(list(i18n.LANGUAGES).index(i18n.language()))
+        self.language_box.bind("<<ComboboxSelected>>", self.change_language)
+        self.language_box.pack(side="right", padx=(0, 12))
         toolbar = tk.Frame(root, bg="#edf2ef", padx=16, pady=10)
         toolbar.pack(fill="x")
-        self.open_button = button(toolbar, "Բացել JSON…", self.choose_file, True)
+        self.open_button = button(toolbar, "", self.choose_file, True)
         self.open_button.pack(side="left", padx=4, anchor="n")
-        self.demo_name = tk.StringVar(value="Օրինակներ")
         picker = tk.Frame(toolbar, bg="#edf2ef")
         picker.pack(side="left", padx=8, anchor="n")
-        self.demo_button = ttk.Button(
-            picker, text=self.demo_name.get() + "  ▾", command=self.toggle_examples, width=30
-        )
+        self.demo_button = ttk.Button(picker, command=self.toggle_examples, width=30)
         self.demo_button.pack(fill="x")
         self.demo_button.bind("<Down>", self.open_examples)
         self.examples = tk.Listbox(root, height=len(DEMOS), exportselection=False,
                                    activestyle="underline", selectbackground=TEAL)
-        self.examples.insert("end", *DEMOS)
         self.examples.bind("<ButtonRelease-1>", self.choose_example)
         self.examples.bind("<Return>", self.choose_example)
         self.examples.bind("<space>", self.choose_example)
         root.bind("<ButtonPress-1>", self.dismiss_examples, add="+")
-        self.save_button = button(toolbar, "Պահել զեկույցը…", self.save_report)
+        self.save_button = button(toolbar, "", self.save_report)
         self.save_button.pack(side="right", padx=4, anchor="n")
         self.save_button.configure(state="disabled")
 
@@ -93,7 +87,6 @@ class GraphWindow:
         self.metrics = tk.Canvas(root, height=height, bg="#edf2ef", highlightthickness=0)
         self.metrics.pack(fill="x", padx=19)
         self.metrics.bind("<Configure>", self.draw_metrics)
-        self.metric_values = ["—"] * 5
 
         body = tk.Frame(root, bg="#edf2ef", padx=16, pady=12)
         body.pack(fill="both", expand=True)
@@ -112,52 +105,40 @@ class GraphWindow:
         self.legend.pack()
         controls = tk.Frame(board, bg="white")
         controls.pack(pady=(6, 0))
-        self.step_button = button(controls, "BFS · հաջորդ քայլ", self.advance)
+        self.step_button = button(controls, "", self.advance)
         self.step_button.pack(side="left", padx=4)
         self.step_button.configure(state="disabled")
-        self.finish_button = button(controls, "Ավարտել դիտումը", self.end_steps)
+        self.finish_button = button(controls, "", self.end_steps)
         self.finish_button.pack(side="left", padx=4)
         self.finish_button.configure(state="disabled")
         self.tabs = ttk.Notebook(body)
         self.tabs.grid(row=0, column=1, sticky="nsew")
-        for title, initial in (("Արդյունք", ""), ("Ալգորիթմ", METHOD)):
+        views = []
+        for _ in range(2):
             frame = ttk.Frame(self.tabs)
-            self.tabs.add(frame, text=title)
+            self.tabs.add(frame, text="")
             view = ScrolledText(frame, wrap="word", width=15, height=5, padx=12, pady=12,
                                 font=("TkDefaultFont", 12), relief="flat", spacing3=5,
-                                background="white", foreground="#193a39")
+                                background="white", foreground="#193a39", state="disabled")
             view.pack(fill="both", expand=True)
-            view.insert("end", initial)
-            view.configure(state="disabled")
-            if not initial:
-                self.report = view
-        self.report.configure(state="normal")
-        self.report.insert(
-            "end",
-            "Բարի գալուստ գրաֆի վերլուծություն։\n\n"
-            "Սկսելու համար բացեք JSON ֆայլ կամ ընտրեք պատրաստի օրինակներ։\n\n"
-            "Արդյունք ներդիրում կտեսնեք գրաֆի հատկությունները, իսկ փոքր գրաֆների "
-            "համար՝ նաև գծապատկերը։",
-        )
-        self.report.configure(state="disabled")
+            views.append(view)
+        self.report, self.method_view = views
         self.report.tag_configure("error", foreground=RED)
 
         json_frame = ttk.Frame(self.tabs)
-        self.tabs.add(json_frame, text="JSON")
+        self.tabs.add(json_frame, text="")
         json_actions = ttk.Frame(json_frame, padding=(8, 8, 8, 4))
         json_actions.pack(fill="x")
-        ttk.Button(json_actions, text="Նոր JSON", command=self.new_json).pack(side="left", padx=(0, 4))
-        button(json_actions, "Ստուգել", self.test_json, True).pack(side="left", padx=4)
-        ttk.Button(json_actions, text="Պահպանել", command=self.save_json).pack(side="left", padx=4)
-        ttk.Button(json_actions, text="Պահպանել որպես…", command=self.save_json_as).pack(side="left", padx=4)
-        tk.Label(
-            json_frame,
-            text='Կառուցվածք՝ {"vertices": [...], "edges": [[u, v], ...]}',
-            bg="#edf2ef",
-            fg="#465e59",
-            anchor="w",
-            padx=10,
-        ).pack(fill="x")
+        self.new_button = ttk.Button(json_actions, command=self.new_json)
+        self.new_button.pack(side="left", padx=(0, 4))
+        self.check_button = button(json_actions, "", self.test_json, True)
+        self.check_button.pack(side="left", padx=4)
+        self.save_json_button = ttk.Button(json_actions, command=self.save_json)
+        self.save_json_button.pack(side="left", padx=4)
+        self.save_as_button = ttk.Button(json_actions, command=self.save_json_as)
+        self.save_as_button.pack(side="left", padx=4)
+        self.hint_label = tk.Label(json_frame, bg="#edf2ef", fg="#465e59", anchor="w", padx=10)
+        self.hint_label.pack(fill="x")
         self.json_editor = ScrolledText(
             json_frame,
             wrap="none",
@@ -177,20 +158,86 @@ class GraphWindow:
         self.json_editor.edit_modified(False)
         self.json_editor.bind("<<Modified>>", self.on_json_modified)
         root.bind("<Control-s>", self.save_json)
-        self.filename.set("Նոր JSON")
-        self.draw()
+        self.apply_language()
         root.bind("<Control-o>", self.choose_file)
         if root.tk.call("tk", "windowingsystem") == "aqua":
             root.bind("<Command-o>", self.choose_file)
         root.bind("<F11>", self.toggle_fullscreen)
         root.bind("<Escape>", self.escape)
 
+    def apply_language(self):
+        root = self.root
+        root.title(t("app_title"))
+        self.title_label.configure(text=t("app_title"))
+        self.open_button.configure(text=t("open_json"))
+        self.save_button.configure(text=t("save_report"))
+        self.step_button.configure(text=t("step_button"))
+        self.finish_button.configure(text=t("finish_steps"))
+        self.check_button.configure(text=t("check"))
+        self.new_button.configure(text=t("new_json"))
+        self.save_json_button.configure(text=t("save"))
+        self.save_as_button.configure(text=t("save_as"))
+        self.hint_label.configure(text=t("structure_hint"))
+        for index, key in enumerate(("tab_result", "tab_algorithm", "tab_json")):
+            self.tabs.tab(index, text=t(key))
+        self.method_view.configure(state="normal")
+        self.method_view.delete("1.0", "end")
+        self.method_view.insert("end", t("method"))
+        self.method_view.configure(state="disabled")
+        self.examples.delete(0, "end")
+        self.examples.insert("end", *(t(key) for key in DEMOS))
+        self.update_demo_label()
+        self.fullscreen(self.root.tk.getboolean(root.attributes("-fullscreen")))
+        self.language_box.current(list(i18n.LANGUAGES).index(i18n.language()))
+        self.render_report()
+        self.refresh_legend()
+        self.update_document_title()
+        self.draw_metrics()
+        self.draw()
+
+    def change_language(self, event=None):
+        code = list(i18n.LANGUAGES)[self.language_box.current()]
+        i18n.set_language(code)
+        i18n.save_preference(code)
+        self.apply_language()
+        self.language_box.selection_clear()
+
+    def update_demo_label(self):
+        name = t(self.demo_key) if self.demo_key else t("examples")
+        self.demo_button.configure(text=name + "  ▾")
+
+    def render_report(self):
+        report = self.report
+        report.configure(state="normal")
+        report.delete("1.0", "end")
+        if self.report_mode == "welcome":
+            report.insert("end", t("welcome_text"))
+        elif self.report_mode == "welcome_edit":
+            report.insert("end", t("welcome_edit_text"))
+        elif self.report_error is not None:
+            report.insert("end", t("error_prefix", message=self.report_error), "error")
+        elif self.result is not None:
+            report.insert("end", describe(self.result))
+        report.configure(state="disabled")
+
+    def refresh_legend(self):
+        if self.legend_kind == "evidence" and self.result is not None:
+            text = evidence_legend(self.result)
+        elif self.legend_kind == "changed":
+            text = t("json_changed")
+        elif self.legend_kind == "step" and self.step and self.visits:
+            current, color = self.visits[self.step - 1]
+            text = t("step_legend", step=self.step, total=len(self.visits),
+                     vertex=display_label(current), color=color + 1)
+        else:
+            text = ""
+        self.legend.configure(text=text, wraplength=max(120, self.canvas.winfo_width() - 20))
+
     def open_examples(self, event=None):
         self.examples.place(in_=self.demo_button, x=0, rely=1, relwidth=1, bordermode="outside")
         self.examples.lift()
         names = list(DEMOS)
-        name = self.demo_name.get()
-        index = names.index(name) if name in DEMOS else 0
+        index = names.index(self.demo_key) if self.demo_key in DEMOS else 0
         self.examples.selection_clear(0, "end")
         self.examples.selection_set(index)
         self.examples.activate(index)
@@ -212,7 +259,7 @@ class GraphWindow:
                 return "break"
         else:
             index = self.examples.index("active")
-        self.load(BASE / DEMOS[self.examples.get(index)])
+        self.load(BASE / DEMOS[list(DEMOS)[index]])
         self.demo_button.focus_set()
         return "break"
 
@@ -231,9 +278,16 @@ class GraphWindow:
     def draw_metrics(self, event=None):
         strip = self.metrics
         strip.delete("all")
-        titles = ("Գագաթներ", "Կողեր", "Բաղադրիչներ", "Ծառ", "Երկկողմանի")
+        titles = [t(key) for key in ("metric_vertices", "metric_edges", "metric_components",
+                                     "metric_tree", "metric_bipartite")]
+        r = self.result
+        if r is None:
+            values = ["—"] * 5
+        else:
+            values = [r.vertices, r.edges, r.components, t("yes" if r.tree else "no"),
+                      t("yes" if r.sides is not None else "no")]
         width = strip.winfo_width()
-        for i, (title, value) in enumerate(zip(titles, self.metric_values)):
+        for i, (title, value) in enumerate(zip(titles, values)):
             left, right = i * width / 5, (i + 1) * width / 5
             strip.create_rectangle(left + 2, 0, right - 2, strip.winfo_height(), fill="white", outline="")
             strip.create_text(left + 12, 7, anchor="nw", text=title, fill="#465e59", font=self.caption_font)
@@ -242,14 +296,14 @@ class GraphWindow:
 
     def fullscreen(self, enabled):
         self.root.attributes("-fullscreen", enabled)
-        self.full_button.configure(text="Ելք · Esc" if enabled else "Լիաէկրան · F11")
+        self.full_button.configure(text=t("exit_fullscreen") if enabled else t("fullscreen"))
 
     def toggle_fullscreen(self, event=None):
         self.fullscreen(not self.root.tk.getboolean(self.root.attributes("-fullscreen")))
 
     def choose_file(self, event=None):
-        filename = filedialog.askopenfilename(parent=self.root, title="Ընտրեք գրաֆի ֆայլը",
-                                               filetypes=[("JSON", "*.json"), ("Բոլոր ֆայլերը", "*")])
+        filename = filedialog.askopenfilename(parent=self.root, title=t("choose_file_title"),
+                                               filetypes=[("JSON", "*.json"), (t("all_files"), "*")])
         if filename:
             self.load(Path(filename))
 
@@ -266,7 +320,8 @@ class GraphWindow:
                 self.visits.clear()
                 self.step = 0
                 self.finish_button.configure(state="disabled")
-                self.legend.configure(text="JSON-ը փոխվել է․ նորից ստուգեք։")
+                self.legend_kind = "changed"
+                self.refresh_legend()
                 self.update_analysis_controls()
             self.json_editor.edit_modified(False)
 
@@ -280,7 +335,7 @@ class GraphWindow:
         self.save_button.configure(state="normal" if current else "disabled")
 
     def update_document_title(self):
-        name = self.json_path.name if self.json_path is not None else "Նոր JSON"
+        name = self.json_path.name if self.json_path is not None else t("untitled")
         self.filename.set(name + (" *" if self.json_is_dirty() else ""))
 
     def set_json_text(self, text):
@@ -292,8 +347,8 @@ class GraphWindow:
         if not self.json_is_dirty():
             return True
         answer = messagebox.askyesnocancel(
-            "Չպահպանված փոփոխություններ",
-            "Պահպանե՞լ JSON ֆայլի փոփոխությունները։",
+            t("unsaved_title"),
+            t("unsaved_question"),
             parent=self.root,
         )
         if answer is None:
@@ -306,8 +361,8 @@ class GraphWindow:
         self.json_path = None
         self.saved_json = NEW_JSON
         self.set_json_text(NEW_JSON)
-        self.demo_name.set("Օրինակներ")
-        self.demo_button.configure(text=self.demo_name.get() + "  ▾")
+        self.demo_key = None
+        self.update_demo_label()
         self.reset_analysis()
         self.update_document_title()
         self.tabs.select(2)
@@ -321,17 +376,12 @@ class GraphWindow:
         self.finish_button.configure(state="disabled")
         self.step_button.configure(state="disabled")
         self.save_button.configure(state="disabled")
-        self.metric_values = ["—"] * 5
+        self.report_mode = "welcome_edit"
+        self.report_error = None
+        self.legend_kind = "none"
         self.draw_metrics()
-        self.legend.configure(text="")
-        self.report.configure(state="normal")
-        self.report.delete("1.0", "end")
-        self.report.insert(
-            "end",
-            "Բարի գալուստ գրաֆի վերլուծություն։\n\n"
-            "Խմբագրեք JSON ներդիրի բովանդակությունը և սեղմեք «Ստուգել»։",
-        )
-        self.report.configure(state="disabled")
+        self.refresh_legend()
+        self.render_report()
         self.draw()
 
     def test_json(self):
@@ -341,24 +391,7 @@ class GraphWindow:
         self.step = 0
         self.tested_json = text
         self.finish_button.configure(state="disabled")
-        self.report.configure(state="normal")
-        self.report.delete("1.0", "end")
-        try:
-            self.graph, self.result = inspect_text(text)
-        except ValueError as exc:
-            self.graph = self.result = None
-            self.report.insert("end", f"Սխալ․ {exc}", "error")
-            values = ["—"] * 5
-        else:
-            r = self.result
-            values = [r.vertices, r.edges, r.components, "Այո" if r.tree else "Ոչ",
-                      "Այո" if r.sides is not None else "Ոչ"]
-            self.report.insert("end", describe(r))
-        self.metric_values = values
-        self.draw_metrics()
-        self.legend.configure(text=evidence_legend(self.result) if self.result else "")
-        self.update_analysis_controls()
-        self.report.configure(state="disabled")
+        self.show_analysis(lambda: inspect_text(text))
         self.tabs.select(0)
         self.draw()
 
@@ -371,7 +404,7 @@ class GraphWindow:
         initialfile = self.json_path.name if self.json_path is not None else "graph.json"
         filename = filedialog.asksaveasfilename(
             parent=self.root,
-            title="Պահպանել JSON ֆայլը",
+            title=t("save_json_title"),
             defaultextension=".json",
             filetypes=[("JSON", "*.json")],
             initialfile=initialfile,
@@ -385,12 +418,29 @@ class GraphWindow:
         try:
             path.write_text(text, encoding="utf-8")
         except OSError as exc:
-            messagebox.showerror("Պահպանման սխալ", str(exc), parent=self.root)
+            messagebox.showerror(t("save_error"), str(exc), parent=self.root)
             return False
         self.json_path = path
         self.saved_json = text
         self.update_document_title()
         return True
+
+    def show_analysis(self, analyze):
+        """Run an analysis and refresh every widget that depends on its outcome."""
+        self.report_mode = "analysis"
+        try:
+            self.graph, self.result = analyze()
+        except ValueError as exc:
+            self.graph = self.result = None
+            self.report_error = exc
+            self.legend_kind = "none"
+        else:
+            self.report_error = None
+            self.legend_kind = "evidence"
+        self.render_report()
+        self.refresh_legend()
+        self.draw_metrics()
+        self.update_analysis_controls()
 
     def load(self, path):
         if not self.confirm_pending_changes():
@@ -406,32 +456,14 @@ class GraphWindow:
         self.visits.clear()
         self.step = 0
         self.finish_button.configure(state="disabled")
-        self.demo_name.set(next((name for name, file in DEMOS.items()
-                                 if BASE / file == path.resolve()), "Օրինակներ"))
+        self.demo_key = next((key for key, file in DEMOS.items()
+                              if BASE / file == path.resolve()), None)
         self.examples.place_forget()
-        self.demo_button.configure(text=self.demo_name.get() + "  ▾")
-        self.filename.set(path.name)
+        self.update_demo_label()
         self.tabs.select(0)
-        self.report.configure(state="normal")
-        self.report.delete("1.0", "end")
-        try:
-            self.graph, self.result = inspect_details(path)
-            self.tested_json = self.json_text()
-        except ValueError as exc:
-            self.graph = self.result = None
-            self.tested_json = None
-            self.report.insert("end", f"Սխալ․ {exc}", "error")
-            values = ["—"] * 5
-        else:
-            r = self.result
-            values = [r.vertices, r.edges, r.components, "Այո" if r.tree else "Ոչ",
-                      "Այո" if r.sides is not None else "Ոչ"]
-            self.report.insert("end", describe(r))
-        self.metric_values = values
-        self.draw_metrics()
-        self.legend.configure(text=evidence_legend(self.result) if self.result else "")
+        self.show_analysis(lambda: inspect_details(path))
+        self.tested_json = self.json_text() if self.result is not None else None
         self.update_analysis_controls()
-        self.report.configure(state="disabled")
         self.update_document_title()
         self.draw()
 
@@ -439,9 +471,8 @@ class GraphWindow:
         if not self.visits:
             analyze_details(self.graph, lambda vertex, color: self.visits.append((vertex, color)))
         self.step += 1
-        current, color = self.visits[self.step - 1]
-        self.legend.configure(text=f"Քայլ {self.step}/{len(self.visits)} · Գագաթ {display_label(current)} · Գույն {color + 1}",
-                              wraplength=max(120, self.canvas.winfo_width()-20))
+        self.legend_kind = "step"
+        self.refresh_legend()
         self.finish_button.configure(state="normal")
         if self.step == len(self.visits):
             self.step_button.configure(state="disabled")
@@ -449,7 +480,8 @@ class GraphWindow:
 
     def end_steps(self):
         self.step = 0
-        self.legend.configure(text=evidence_legend(self.result))
+        self.legend_kind = "evidence"
+        self.refresh_legend()
         self.finish_button.configure(state="disabled")
         self.step_button.configure(state="normal")
         self.draw()
@@ -462,13 +494,13 @@ class GraphWindow:
                 w, h = canvas.winfo_width(), canvas.winfo_height()
                 canvas.create_text(
                     w / 2, h / 2 - 16,
-                    text="Սկսեք գրաֆի վերլուծությունը",
+                    text=t("welcome_title"),
                     fill="#193a39",
                     font=(self.diagram_font, 18, "bold"),
                 )
                 canvas.create_text(
                     w / 2, h / 2 + 20,
-                    text="Բացեք JSON ֆայլ կամ ընտրեք օրինակներ",
+                    text=t("welcome_hint"),
                     fill="#61716d",
                     font=(self.diagram_font, 12),
                 )
@@ -505,14 +537,14 @@ class GraphWindow:
                 Path(filename).write_text(printable_report(self.filename.get(), self.graph, self.result),
                                           encoding="utf-8")
             except OSError as exc:
-                messagebox.showerror("Պահպանման սխալ", str(exc), parent=self.root)
+                messagebox.showerror(t("save_error"), str(exc), parent=self.root)
 
 
 def launch(path=None):
     try:
         root = tk.Tk()
     except tk.TclError as exc:
-        print(f"Չհաջողվեց բացել գրաֆիկական պատուհանը՝ {exc}", file=sys.stderr)
+        print(t("gui_open_failed", detail=exc), file=sys.stderr)
         return 1
     window = GraphWindow(root)
     if path is not None:

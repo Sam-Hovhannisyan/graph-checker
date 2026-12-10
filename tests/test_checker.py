@@ -96,7 +96,7 @@ class GraphTests(unittest.TestCase):
         for path in sorted((ROOT / 'examples').rglob('*.json')):
             with self.subTest(file=path.name):
                 run = subprocess.run([sys.executable, '-B', str(ROOT / 'graph_check.py'), str(path)],
-                                     capture_output=True, text=True)
+                                     capture_output=True, text=True, encoding='utf-8')
                 invalid = path.parent.name == 'invalid'
                 self.assertEqual(run.returncode, int(invalid))
                 if invalid:

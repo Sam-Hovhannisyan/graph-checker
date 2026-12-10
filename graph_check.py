@@ -8,7 +8,14 @@ from graph_tool.core import analyze, read_graph
 from graph_tool.report import describe, inspect_details
 
 
+def use_utf8_output():
+    for stream in (sys.stdout, sys.stderr):
+        if stream is not None and hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
+
+
 def main():
+    use_utf8_output()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("file", nargs="?", type=Path, help="Գրաֆը նկարագրող JSON ֆայլի ուղին")
     parser.add_argument("--gui", action="store_true", help="Բացել գրաֆիկական միջերեսը")

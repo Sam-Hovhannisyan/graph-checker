@@ -1,0 +1,22 @@
+{
+  "vertices": [
+    "center",
+    "leaf-a",
+    "leaf-b",
+    "leaf-c"
+  ],
+  "edges": [
+    [
+      "center",
+      "leaf-a"
+    ],
+    [
+      "center",
+      "leaf-b"
+    ],
+    [
+      "center",
+      "leaf-c"
+    ]
+  ]
+}

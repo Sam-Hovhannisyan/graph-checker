@@ -1,0 +1,14 @@
+{
+  "vertices": [
+    "north",
+    "south",
+    10,
+    "isolated"
+  ],
+  "edges": [
+    [
+      "north",
+      "south"
+    ]
+  ]
+}

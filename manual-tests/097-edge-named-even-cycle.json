@@ -1,0 +1,36 @@
+{
+  "vertices": [
+    "red",
+    "blue",
+    "green",
+    "gold",
+    "white",
+    "black"
+  ],
+  "edges": [
+    [
+      "red",
+      "blue"
+    ],
+    [
+      "blue",
+      "green"
+    ],
+    [
+      "green",
+      "gold"
+    ],
+    [
+      "gold",
+      "white"
+    ],
+    [
+      "white",
+      "black"
+    ],
+    [
+      "black",
+      "red"
+    ]
+  ]
+}

@@ -1,4 +1,4 @@
-/.github
-/.venv
-/.vscode
-/dist
+.venv/
+build/
+dist/
+__pycache__/

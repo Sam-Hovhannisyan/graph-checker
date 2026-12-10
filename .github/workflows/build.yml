@@ -1,0 +1,41 @@
+name: Build executables
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: GraphChecker-windows
+            path: dist/GraphChecker.exe
+          - os: macos-latest
+            artifact: GraphChecker-macos
+            path: dist/GraphChecker.app
+          - os: ubuntu-22.04
+            artifact: GraphChecker-linux
+            path: dist/GraphChecker
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Tk (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+      - run: pip install -r requirements-build.txt
+      - run: python -m unittest discover -s tests
+      - run: pyinstaller --noconfirm graph_checker.spec
+      - name: Package macOS app
+        if: runner.os == 'macOS'
+        run: cd dist && zip -r GraphChecker-macos.zip GraphChecker.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ runner.os == 'macOS' && 'dist/GraphChecker-macos.zip' || matrix.path }}

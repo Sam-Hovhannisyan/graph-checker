@@ -26,9 +26,16 @@ DEMOS = {
 
 
 def button(parent, label, action, primary=False):
-    return tk.Button(parent, text=label, command=action, font=("TkDefaultFont", 11),
-                     bg=TEAL if primary else "#e7eeeb", fg="white" if primary else "#203d39",
-                     activebackground="#bfdbd3", relief="flat", padx=12, pady=6, cursor="hand2")
+    normal = TEAL if primary else "#e7eeeb"
+    hover = "#0d6b61" if primary else "#cfe3dc"
+    widget = tk.Button(parent, text=label, command=action, font=("TkDefaultFont", 11),
+                       bg=normal, fg="white" if primary else "#203d39",
+                       activebackground="#0a544c" if primary else "#bfdbd3",
+                       activeforeground="white" if primary else "#203d39",
+                       relief="flat", padx=12, pady=6, cursor="hand2")
+    widget.bind("<Enter>", lambda e: widget.cget("state") == "normal" and widget.configure(bg=hover))
+    widget.bind("<Leave>", lambda e: widget.configure(bg=normal))
+    return widget
 
 
 class GraphWindow:
@@ -48,6 +55,7 @@ class GraphWindow:
         root.geometry("1040x680")
         root.minsize(760, 500)
         root.configure(bg="#edf2ef")
+        ttk.Style(root).map("TButton", background=[("active", "#cfe3dc")])
         header = tk.Frame(root, bg="#193a39", padx=20, pady=12)
         header.pack(fill="x")
         self.title_label = tk.Label(header, bg="#193a39", fg="white", font=("TkDefaultFont", 20, "bold"))

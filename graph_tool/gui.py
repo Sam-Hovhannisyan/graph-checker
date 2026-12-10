@@ -54,11 +54,15 @@ class GraphWindow:
         self.title_label.pack(side="left")
         self.full_button = button(header, "", self.toggle_fullscreen)
         self.full_button.pack(side="right")
-        self.language_box = ttk.Combobox(header, state="readonly", width=10,
-                                         values=list(i18n.LANGUAGES.values()))
-        self.language_box.current(list(i18n.LANGUAGES).index(i18n.language()))
-        self.language_box.bind("<<ComboboxSelected>>", self.change_language)
-        self.language_box.pack(side="right", padx=(0, 12))
+        self.language_button = ttk.Button(header, command=self.toggle_languages, width=12)
+        self.language_button.pack(side="right", padx=(0, 12))
+        self.language_button.bind("<Down>", self.open_languages)
+        self.languages = tk.Listbox(root, height=len(i18n.LANGUAGES), exportselection=False,
+                                    activestyle="underline", selectbackground=TEAL)
+        self.languages.insert("end", *i18n.LANGUAGES.values())
+        self.languages.bind("<ButtonRelease-1>", self.choose_language)
+        self.languages.bind("<Return>", self.choose_language)
+        self.languages.bind("<space>", self.choose_language)
         toolbar = tk.Frame(root, bg="#edf2ef", padx=16, pady=10)
         toolbar.pack(fill="x")
         self.open_button = button(toolbar, "", self.choose_file, True)
@@ -188,19 +192,48 @@ class GraphWindow:
         self.examples.insert("end", *(t(key) for key in DEMOS))
         self.update_demo_label()
         self.fullscreen(self.root.tk.getboolean(root.attributes("-fullscreen")))
-        self.language_box.current(list(i18n.LANGUAGES).index(i18n.language()))
+        self.language_button.configure(text=f"{i18n.LANGUAGES[i18n.language()]} ▾")
         self.render_report()
         self.refresh_legend()
         self.update_document_title()
         self.draw_metrics()
         self.draw()
 
-    def change_language(self, event=None):
-        code = list(i18n.LANGUAGES)[self.language_box.current()]
+    def change_language(self, code):
         i18n.set_language(code)
         i18n.save_preference(code)
         self.apply_language()
-        self.language_box.selection_clear()
+
+    def open_languages(self, event=None):
+        self.examples.place_forget()
+        self.languages.place(in_=self.language_button, x=0, rely=1, relwidth=1, bordermode="outside")
+        self.languages.lift()
+        index = list(i18n.LANGUAGES).index(i18n.language())
+        self.languages.selection_clear(0, "end")
+        self.languages.selection_set(index)
+        self.languages.activate(index)
+        self.languages.focus_set()
+        return "break"
+
+    def toggle_languages(self):
+        if self.languages.winfo_manager():
+            self.languages.place_forget()
+        else:
+            self.open_languages()
+
+    def choose_language(self, event):
+        if event.type == tk.EventType.ButtonRelease:
+            index = self.languages.nearest(event.y)
+            bounds = self.languages.bbox(index)
+            if not bounds or not (0 <= event.x < self.languages.winfo_width()
+                                  and bounds[1] <= event.y < bounds[1] + bounds[3]):
+                return "break"
+        else:
+            index = self.languages.index("active")
+        self.languages.place_forget()
+        self.language_button.focus_set()
+        self.change_language(list(i18n.LANGUAGES)[index])
+        return "break"
 
     def update_demo_label(self):
         name = t(self.demo_key) if self.demo_key else t("examples")
@@ -234,6 +267,7 @@ class GraphWindow:
         self.legend.configure(text=text, wraplength=max(120, self.canvas.winfo_width() - 20))
 
     def open_examples(self, event=None):
+        self.languages.place_forget()
         self.examples.place(in_=self.demo_button, x=0, rely=1, relwidth=1, bordermode="outside")
         self.examples.lift()
         names = list(DEMOS)
@@ -266,9 +300,14 @@ class GraphWindow:
     def dismiss_examples(self, event):
         if event.widget not in (self.demo_button, self.examples):
             self.examples.place_forget()
+        if event.widget not in (self.language_button, self.languages):
+            self.languages.place_forget()
 
     def escape(self, event):
-        if self.examples.winfo_manager():
+        if self.languages.winfo_manager():
+            self.languages.place_forget()
+            self.language_button.focus_set()
+        elif self.examples.winfo_manager():
             self.examples.place_forget()
             self.demo_button.focus_set()
         else:
